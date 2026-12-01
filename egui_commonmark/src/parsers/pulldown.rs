@@ -557,176 +557,170 @@ impl CommonMarkViewerInternal {
             None
         };
 
-        egui::ScrollArea::vertical()
-            .id_salt(scroll_id)
-            // Elements have different widths, so the scroll area cannot try to shrink to the
-            // content, as that will mean that the scroll bar will move when loading elements
-            // with different widths.
-            .auto_shrink([false, true])
-            .show_viewport(ui, |ui, viewport| {
-                if let Some(y) = pending_scroll_y {
-                    // heading_y_positions stores virtual y (content-relative, 0 = top).
-                    // Inside show_viewport, next_widget_position().y = screen_top − scroll.
-                    // scroll_to_rect with Align::TOP sets new_scroll = y. ✓
-                    let r = egui::Rect::from_min_size(
-                        egui::pos2(0.0, ui.next_widget_position().y + y),
-                        egui::Vec2::ZERO,
-                    );
-                    ui.scroll_to_rect(r, Some(egui::Align::TOP));
-                }
+        Self::create_scroll_area(scroll_id, scroll_options).show_viewport(ui, |ui, viewport| {
+            if let Some(y) = pending_scroll_y {
+                // heading_y_positions stores virtual y (content-relative, 0 = top).
+                // Inside show_viewport, next_widget_position().y = screen_top − scroll.
+                // scroll_to_rect with Align::TOP sets new_scroll = y. ✓
+                let r = egui::Rect::from_min_size(
+                    egui::pos2(0.0, ui.next_widget_position().y + y),
+                    egui::Vec2::ZERO,
+                );
+                ui.scroll_to_rect(r, Some(egui::Align::TOP));
+            }
 
-                #[cfg(feature = "regex")]
-                Self::scroll_with_animation(ui, viewport, pending_match_scroll_y);
+            #[cfg(feature = "regex")]
+            Self::scroll_with_animation(ui, viewport, pending_match_scroll_y);
 
-                if pending_delta != egui::Vec2::ZERO {
-                    ui.scroll_with_delta(pending_delta);
-                }
+            if pending_delta != egui::Vec2::ZERO {
+                ui.scroll_with_delta(pending_delta);
+            }
 
-                ui.set_height(page_size.y);
-                let layout = egui::Layout::left_to_right(egui::Align::BOTTOM).with_main_wrap(true);
+            ui.set_height(page_size.y);
+            let layout = egui::Layout::left_to_right(egui::Align::BOTTOM).with_main_wrap(true);
 
-                let max_width = options.max_width(ui);
-                ui.allocate_ui_with_layout(egui::vec2(max_width, 0.0), layout, |ui| {
-                    ui.spacing_mut().item_spacing.x = 0.0;
+            let max_width = options.max_width(ui);
+            ui.allocate_ui_with_layout(egui::vec2(max_width, 0.0), layout, |ui| {
+                ui.spacing_mut().item_spacing.x = 0.0;
 
-                    // Compute the slice parameters and release the viewer_cache borrow
-                    // before the push_id closure so that `cache` is freely accessible
-                    // inside it.
-                    let viewport_height = viewport.max.y - viewport.min.y;
-                    let render_below = viewport.max.y + viewport_height;
-                    let (skip_height, skip_count, take_count) = {
-                        let vc = viewer_cache(cache, &source_id);
-                        #[cfg(feature = "regex")]
-                        {
-                            let search_cache = &mut vc.search_cache;
-                            search_cache.last_viewport_top_y = viewport.min.y;
-                            search_cache.last_viewport_height = viewport_height;
-                        }
-                        let preceding_split = vc
-                            .split_points
-                            .iter()
-                            .rfind(|sp| sp.vend.y < viewport.min.y)
-                            .cloned();
-                        let first_vend = preceding_split.as_ref().map_or(Pos2::ZERO, |sp| sp.vend);
-                        let last_event_index = vc
-                            .split_points
-                            .iter()
-                            .find(|sp| sp.vstart.y > render_below)
-                            .map_or(num_rows, |sp| sp.event_index);
-                        let skip_height = first_vend.y.max(0.0);
-                        // When a preceding split was found, its End(Block) is already
-                        // accounted for in skip_height — re-processing it would add a
-                        // duplicate newline. Start from the next event instead.
-                        let (skip_count, take_count) = if let Some(sp) = preceding_split {
-                            self.line.should_not_start_newline_forced = false;
-                            // last_event_index should always be >= event_index because
-                            // split-points are ordered, but guard against stale
-                            // cache or tiny documents producing an underflow.
-                            let take = last_event_index.saturating_sub(sp.event_index);
-                            (sp.event_index + 1, take)
-                        } else {
-                            (0, last_event_index)
-                        };
-                        (skip_height, skip_count, take_count)
-                    }; // viewer_cache borrow released here
+                // Compute the slice parameters and release the viewer_cache borrow
+                // before the push_id closure so that `cache` is freely accessible
+                // inside it.
+                let viewport_height = viewport.max.y - viewport.min.y;
+                let render_below = viewport.max.y + viewport_height;
+                let (skip_height, skip_count, take_count) = {
+                    let vc = viewer_cache(cache, &source_id);
+                    #[cfg(feature = "regex")]
+                    {
+                        let search_cache = &mut vc.search_cache;
+                        search_cache.last_viewport_top_y = viewport.min.y;
+                        search_cache.last_viewport_height = viewport_height;
+                    }
+                    let preceding_split = vc
+                        .split_points
+                        .iter()
+                        .rfind(|sp| sp.vend.y < viewport.min.y)
+                        .cloned();
+                    let first_vend = preceding_split.as_ref().map_or(Pos2::ZERO, |sp| sp.vend);
+                    let last_event_index = vc
+                        .split_points
+                        .iter()
+                        .find(|sp| sp.vstart.y > render_below)
+                        .map_or(num_rows, |sp| sp.event_index);
+                    let skip_height = first_vend.y.max(0.0);
+                    // When a preceding split was found, its End(Block) is already
+                    // accounted for in skip_height — re-processing it would add a
+                    // duplicate newline. Start from the next event instead.
+                    let (skip_count, take_count) = if let Some(sp) = preceding_split {
+                        self.line.should_not_start_newline_forced = false;
+                        // last_event_index should always be >= event_index because
+                        // split-points are ordered, but guard against stale
+                        // cache or tiny documents producing an underflow.
+                        let take = last_event_index.saturating_sub(sp.event_index);
+                        (sp.event_index + 1, take)
+                    } else {
+                        (0, last_event_index)
+                    };
+                    (skip_height, skip_count, take_count)
+                }; // viewer_cache borrow released here
 
-                    // Set `content_origin_y` to the screen Y of virtual-Y = 0 (the
-                    // document top) for this frame. This makes match Ys recorded
-                    // by `event_text` comparable with `viewport.min.y` (the virtual
-                    // scroll offset). Matches in the rendered slice get their
-                    // exact pixel Y; those outside get the default 0.0 and are
-                    // treated as not-in-viewport by `sync_scrollable_active_match`.
-                    self.content_origin_y = ui.clip_rect().min.y - viewport.min.y;
-                    self.search_match_ys_scratch.clear();
+                // Set `content_origin_y` to the screen Y of virtual-Y = 0 (the
+                // document top) for this frame. This makes match Ys recorded
+                // by `event_text` comparable with `viewport.min.y` (the virtual
+                // scroll offset). Matches in the rendered slice get their
+                // exact pixel Y; those outside get the default 0.0 and are
+                // treated as not-in-viewport by `sync_scrollable_active_match`.
+                self.content_origin_y = ui.clip_rect().min.y - viewport.min.y;
+                self.search_match_ys_scratch.clear();
 
-                    let mut events = events
-                        .into_iter()
-                        .enumerate()
-                        .skip(skip_count)
-                        .take(take_count)
-                        .peekable();
+                let mut events = events
+                    .into_iter()
+                    .enumerate()
+                    .skip(skip_count)
+                    .take(take_count)
+                    .peekable();
 
-                    // Give the viewport render a distinct widget parent_id namespace
-                    // so that egui's warn_if_rect_changes_id check never fires.
-                    //
-                    // The check fires when the same screen rect has different widget
-                    // IDs *and* at least one widget shares a parent_id between
-                    // consecutive frames.  Widget IDs within this push_id scope are
-                    // counter-based (sequential from 0 each frame).  The counter
-                    // resets at the start of each rendered slice, so when skip_count
-                    // advances by 1 (viewport crosses a split-point boundary), every
-                    // widget in the visible overlap shifts its ID by 1 — same rect,
-                    // same parent_id, different ID → warning fires.
-                    //
-                    // Fix: bake skip_count into the push_id salt.  Consecutive frames
-                    // with different skip_count values get different parent_ids, so the
-                    // parent_id match condition is never met.  When skip_count is
-                    // stable (viewport moves within a split-point interval), the same
-                    // slice renders with identical counter values → same IDs → no
-                    // warning then either.
-                    //
-                    // The salt tuple also differs from the full-render path's implicit
-                    // parent (no push_id), so the transition-frame guard from the
-                    // full→viewport fix remains intact.
-                    //
-                    // IMPORTANT: push_id must be called BEFORE allocate_space so that
-                    // the cursor is still at (0, 0) — the left edge of a full-width
-                    // row.  Calling it after allocate_space leaves the cursor at
-                    // (max_width, …) (right edge), making available_rect_before_wrap()
-                    // return near-zero width and collapsing all content to a thin strip.
-                    ui.push_id(("__cm_viewport", skip_count), |ui| {
-                        // Skip over off-screen content by reserving its vertical space.
-                        // Full width is essential: a narrower allocation would leave
-                        // the cursor mid-row, misaligning the first visible block.
-                        ui.allocate_space(egui::vec2(max_width, skip_height));
+                // Give the viewport render a distinct widget parent_id namespace
+                // so that egui's warn_if_rect_changes_id check never fires.
+                //
+                // The check fires when the same screen rect has different widget
+                // IDs *and* at least one widget shares a parent_id between
+                // consecutive frames.  Widget IDs within this push_id scope are
+                // counter-based (sequential from 0 each frame).  The counter
+                // resets at the start of each rendered slice, so when skip_count
+                // advances by 1 (viewport crosses a split-point boundary), every
+                // widget in the visible overlap shifts its ID by 1 — same rect,
+                // same parent_id, different ID → warning fires.
+                //
+                // Fix: bake skip_count into the push_id salt.  Consecutive frames
+                // with different skip_count values get different parent_ids, so the
+                // parent_id match condition is never met.  When skip_count is
+                // stable (viewport moves within a split-point interval), the same
+                // slice renders with identical counter values → same IDs → no
+                // warning then either.
+                //
+                // The salt tuple also differs from the full-render path's implicit
+                // parent (no push_id), so the transition-frame guard from the
+                // full→viewport fix remains intact.
+                //
+                // IMPORTANT: push_id must be called BEFORE allocate_space so that
+                // the cursor is still at (0, 0) — the left edge of a full-width
+                // row.  Calling it after allocate_space leaves the cursor at
+                // (max_width, …) (right edge), making available_rect_before_wrap()
+                // return near-zero width and collapsing all content to a thin strip.
+                ui.push_id(("__cm_viewport", skip_count), |ui| {
+                    // Skip over off-screen content by reserving its vertical space.
+                    // Full width is essential: a narrower allocation would leave
+                    // the cursor mid-row, misaligning the first visible block.
+                    ui.allocate_space(egui::vec2(max_width, skip_height));
 
-                        // If this pass will be discarded (blind scroll toward an
-                        // off-screen search match), skip expensive widget rendering
-                        // entirely. The space allocation above is still needed so
-                        // that egui has the correct total height for scroll
-                        // calculations. `want_scroll_to_active_match` stays true,
-                        // so `retry_scroll_to_active_match` below re-arms the flag
-                        // for pass 2, which renders normally at the new offset.
-                        if !ui.ctx().will_discard() {
-                            while let Some((i, (e, src_span))) = events.next() {
-                                if events.peek().is_none() {
-                                    self.line.should_end_newline_forced = false;
-                                }
-                                self.process_event(
-                                    ui,
-                                    &mut events,
-                                    e,
-                                    src_span,
-                                    cache,
-                                    options,
-                                    max_width,
-                                );
-                                if i == 0 {
-                                    self.line.should_not_start_newline_forced = false;
-                                }
+                    // If this pass will be discarded (blind scroll toward an
+                    // off-screen search match), skip expensive widget rendering
+                    // entirely. The space allocation above is still needed so
+                    // that egui has the correct total height for scroll
+                    // calculations. `want_scroll_to_active_match` stays true,
+                    // so `retry_scroll_to_active_match` below re-arms the flag
+                    // for pass 2, which renders normally at the new offset.
+                    if !ui.ctx().will_discard() {
+                        while let Some((i, (e, src_span))) = events.next() {
+                            if events.peek().is_none() {
+                                self.line.should_end_newline_forced = false;
                             }
-
-                            // Mirror `show()`'s deferred flush so that clicking a #fragment
-                            // link while in the viewport path triggers a scroll next frame.
-                            // Borrow vc fresh here: `cache` is free now that the
-                            // process_event loop above has finished using it.
-                            let vc = viewer_cache(cache, &source_id);
-                            *vc.scroll_to_id_target_mut() = self.deferred_scroll_to_heading.take();
-
-                            // Flush the per-match virtual-Y positions collected by
-                            // `event_text` into the cache, exactly as the non-scrollable
-                            // show() path does. Skipped on discarded frames (blind scroll
-                            // toward an off-screen match) since no widgets rendered.
-                            #[cfg(feature = "regex")]
-                            vc.search_cache.update_show_viewport(
-                                self.search_match_ys_scratch.drain(..),
-                                viewport.min.y,
-                                viewport_height,
+                            self.process_event(
+                                ui,
+                                &mut events,
+                                e,
+                                src_span,
+                                cache,
+                                options,
+                                max_width,
                             );
+                            if i == 0 {
+                                self.line.should_not_start_newline_forced = false;
+                            }
                         }
-                    });
+
+                        // Mirror `show()`'s deferred flush so that clicking a #fragment
+                        // link while in the viewport path triggers a scroll next frame.
+                        // Borrow vc fresh here: `cache` is free now that the
+                        // process_event loop above has finished using it.
+                        let vc = viewer_cache(cache, &source_id);
+                        *vc.scroll_to_id_target_mut() = self.deferred_scroll_to_heading.take();
+
+                        // Flush the per-match virtual-Y positions collected by
+                        // `event_text` into the cache, exactly as the non-scrollable
+                        // show() path does. Skipped on discarded frames (blind scroll
+                        // toward an off-screen match) since no widgets rendered.
+                        #[cfg(feature = "regex")]
+                        vc.search_cache.update_show_viewport(
+                            self.search_match_ys_scratch.drain(..),
+                            viewport.min.y,
+                            viewport_height,
+                        );
+                    }
                 });
             });
+        });
 
         // If any image in this render reported zero height, split points are stale.
         // Discard them so the next frame falls back to a full render.
@@ -1056,7 +1050,7 @@ impl CommonMarkViewerInternal {
         if self.is_table {
             self.line.try_insert_start(ui);
 
-            let id = ui.id().with("_table").with(self.curr_table);
+            let id = ui.make_persistent_id(("_table", self.curr_table));
             self.curr_table += 1;
 
             // egui's `ScrollArea` consumes `scroll_to_rect` calls for BOTH dimensions
@@ -1080,29 +1074,14 @@ impl CommonMarkViewerInternal {
                 egui::ScrollArea::horizontal()
                     .id_salt(id.with("_hscroll"))
                     .show(ui, |ui| {
-                        egui::Grid::new(id).striped(true).show(ui, |ui| {
-                            for col in header {
-                                ui.horizontal(|ui| {
-                                    for (e, src_span) in col {
-                                        let tmp_start = std::mem::replace(
-                                            &mut self.line.should_start_newline,
-                                            false,
-                                        );
-                                        let tmp_end = std::mem::replace(
-                                            &mut self.line.should_end_newline,
-                                            false,
-                                        );
-                                        self.event(ui, e, src_span, cache, options, max_width);
-                                        self.line.should_start_newline = tmp_start;
-                                        self.line.should_end_newline = tmp_end;
-                                    }
-                                });
-                            }
-
-                            ui.end_row();
-
-                            for row in rows {
-                                for col in row {
+                        egui::Grid::new(id)
+                            .spacing(egui::vec2(
+                                options.table_column_spacing,
+                                ui.spacing().item_spacing.y,
+                            ))
+                            .striped(true)
+                            .show(ui, |ui| {
+                                for col in header {
                                     ui.horizontal(|ui| {
                                         for (e, src_span) in col {
                                             let tmp_start = std::mem::replace(
@@ -1121,8 +1100,31 @@ impl CommonMarkViewerInternal {
                                 }
 
                                 ui.end_row();
-                            }
-                        });
+
+                                for row in rows {
+                                    for col in row {
+                                        ui.horizontal(|ui| {
+                                            for (e, src_span) in col {
+                                                let tmp_start = std::mem::replace(
+                                                    &mut self.line.should_start_newline,
+                                                    false,
+                                                );
+                                                let tmp_end = std::mem::replace(
+                                                    &mut self.line.should_end_newline,
+                                                    false,
+                                                );
+                                                self.event(
+                                                    ui, e, src_span, cache, options, max_width,
+                                                );
+                                                self.line.should_start_newline = tmp_start;
+                                                self.line.should_end_newline = tmp_end;
+                                            }
+                                        });
+                                    }
+
+                                    ui.end_row();
+                                }
+                            });
                     });
             });
 
@@ -1584,22 +1586,29 @@ impl CommonMarkViewerInternal {
         max_width: f32,
     ) {
         if let Some(block) = self.code_block.take() {
-            let (scrolled, match_ys) = block.end(
-                ui,
-                cache,
-                options,
-                max_width,
-                self.want_scroll_to_active_match,
-                self.content_origin_y,
-            );
-            #[cfg(feature = "regex")]
-            if scrolled {
-                self.want_scroll_to_active_match = false;
+            if let Some(ref lang) = block.lang
+                && let Some(func) = options.codeblock_fns.get(lang)
+            {
+                func(ui, block.content);
+            } else {
+                let (scrolled, match_ys) = block.end(
+                    ui,
+                    cache,
+                    options,
+                    max_width,
+                    self.want_scroll_to_active_match,
+                    self.content_origin_y,
+                );
+
+                #[cfg(feature = "regex")]
+                {
+                    if scrolled {
+                        self.want_scroll_to_active_match = false;
+                    }
+                    self.search_match_ys_scratch.extend(match_ys);
+                }
             }
-            #[cfg(feature = "regex")]
-            self.search_match_ys_scratch.extend(match_ys);
-            #[cfg(not(feature = "regex"))]
-            let _ = (scrolled, match_ys);
+
             if self.line.should_end_newline_forced {
                 newline(ui);
             }
@@ -1655,7 +1664,7 @@ mod perf_tests {
     #[test]
     fn clicking_next_on_visible_match_is_fast() {
         let source_id_str = "perf_test_next_click";
-        let source_id = Id::new(source_id_str);
+        let source_id = Id::unique(source_id_str);
         let doc = big_document();
         // Three matches, all near the very top of the document (sections
         // 1-3), so they're all visible in the initial (unscrolled) viewport.
@@ -1727,7 +1736,7 @@ mod perf_tests {
     #[test]
     fn jumping_to_offscreen_match_does_not_force_full_render() {
         let source_id_str = "offscreen_match";
-        let source_id = Id::new(source_id_str);
+        let source_id = Id::unique(source_id_str);
         let doc = big_document();
         let query = "This is section 1000.";
         let pos = doc.find(query).expect("expected to find section text");
@@ -1747,7 +1756,7 @@ mod perf_tests {
 
         // The viewer uses its own cache entry (distinct from the search setup
         // above) so this test exercises viewport caching independently.
-        let viewer_id = Id::new("perf_test_offscreen_jump");
+        let viewer_id = Id::unique("perf_test_offscreen_jump");
 
         // Frame 0: cold render at the top of the document, populates
         // page_size/split_points.
@@ -1801,7 +1810,7 @@ mod perf_tests {
     #[test]
     fn steady_state_search_does_not_force_full_render_every_frame() {
         let source_id_str = "steady_state_search";
-        let source_id = Id::new(source_id_str);
+        let source_id = Id::unique(source_id_str);
         let doc = big_document();
         // A handful of matches, similar to a real search with few hits.
         let query = "push(123)";
@@ -1831,7 +1840,7 @@ mod perf_tests {
         // Each test uses its own `source_id`, so `full_render_count_for()` is
         // keyed per source and cannot be polluted by other tests running in
         // parallel.
-        let viewer_id = Id::new("perf_test_doc");
+        let viewer_id = Id::unique("perf_test_doc");
         let before = full_render_count_for(viewer_id);
         const FRAMES: usize = 5;
         for _ in 0..FRAMES {

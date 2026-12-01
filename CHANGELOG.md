@@ -4,6 +4,21 @@
 
 ### Added
 
+- `CommonMarkViewer::table_column_spacing` to customize the horizontal gap between
+  table columns ([#116](https://github.com/lampsitter/egui_commonmark/pull/116) by
+  [@yay](https://github.com/yay)).
+- `CommonMarkViewer::render_codeblock_fn` to render customized content based on
+  code block language.
+
+### Fixed
+
+- Fixed codeblocks expanding past the ui in some cases, causing the parent to grow
+  ([#112](https://github.com/lampsitter/egui_commonmark/pull/112) by [@lucasmerlin](https://github.com/lucasmerlin))
+
+## 0.26.0 - 2026-10-15
+
+### Added
+
 - Full-text search with match highlighting in body text, link text, alert
   titles, and fenced/indented code blocks (including with `better_syntax_highlighting`
   enabled). The search API lives on `CommonMarkCache`:
@@ -52,6 +67,8 @@
     ([#106](https://github.com/lampsitter/egui_commonmark/pull/106) by [@durbanlegend](https://github.com/durbanlegend))
 - `show_scrollable` now takes a `CommonMarkScrollOptions` for allowing control of a subset
     `ScrollArea` options.
+- Update egui to 0.37
+- Upgrade syn to 3.0 (egui_commonmark_macros)
 
 ### Fixed
 
